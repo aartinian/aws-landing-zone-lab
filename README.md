@@ -109,7 +109,15 @@ next apply unless its directory is removed in the same step.
 2. Network: `live/network` (as above).
 3. Account baseline: `live/account-baseline` (budgets, S3 public access block, ...).
 4. Identity Center assignments and permission sets (`live/identity`).
-5. Security services (`live/security`): `terraform destroy` disables Security Hub, Config, IAM Access Analyzer, the alert topic and the GuardDuty admin. Member detectors created by GuardDuty stay: delete them in each member account (`aws guardduty delete-detector`), they are not in the state (the management detector is).
+5. Security services (`live/security`): Security Hub, Config, IAM Access Analyzer, the alert topic and GuardDuty. GuardDuty refuses to delete members while auto-enable is on or while they are associated, and Terraform changes neither, so detach them first:
+   - In security-tooling, turn off auto-enable, then detach all members (management included):
+
+     ```bash
+     aws guardduty update-organization-configuration --detector-id <admin-detector-id> --auto-enable-organization-members NONE
+     aws guardduty disassociate-members --detector-id <admin-detector-id> --account-ids <member-account-ids>
+     ```
+   - `terraform -chdir=live/security destroy`.
+   - Detached members keep their detector, and it keeps billing. In log-archive, network, workload-dev and workload-prod, delete it with `aws guardduty delete-detector`: these detectors are not in the state (the management detector is).
 6. Organization CloudTrail and log buckets (`live/logging`):
    - Destroy the trail first, so no new log files arrive.
    - The Config bucket has `prevent_destroy`: empty it (all versions), remove the flag, destroy.
